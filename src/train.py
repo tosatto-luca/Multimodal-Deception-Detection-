@@ -1,6 +1,5 @@
 """
-Training Loop completo con metriche
-Sistema completo di training con early stopping, checkpointing e logging
+Training Loop completo con metriche, early stopping e checkpointing
 """
 
 import torch
@@ -12,7 +11,6 @@ import time
 from datetime import datetime
 from src.model import build_model
 from src.metrics import MetricsTracker, MetricsVisualizer
-import numpy as np
 
 class Trainer:
     """
@@ -27,13 +25,13 @@ class Trainer:
         Args:
             config: config.yaml
             train_loader: DataLoader training
-            val_loader: DataLoader validation (opzionale)
+            val_loader: DataLoader validation
         """
         self.config = config
         self.train_loader = train_loader
         self.val_loader = val_loader
 
-        # Device
+        # Dispositivo
         self.device = torch.device(config['training']['device'])
 
         # Modello
@@ -41,7 +39,7 @@ class Trainer:
         # Determina se il modello è multimodale
         self.is_multimodal = config.get('model.type', 'video_only') == 'multimodal'
 
-        # Loss function
+        # Funzione Loss
         self.criterion = self._setup_loss()
 
         # Optimizer
@@ -66,7 +64,7 @@ class Trainer:
             enabled=config.get('training.early_stopping.enabled', True)
         )
 
-        # Directories
+        # Cartelle
         self.checkpoint_dir = Path(config.get('paths.models_dir'))
         self.results_dir = Path(config.get('paths.results_dir'))
         self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
@@ -86,9 +84,9 @@ class Trainer:
         loss_type = self.config.get('training.loss.type', 'cross_entropy')
 
         if loss_type == 'cross_entropy':
-            # Cross Entry senza pesi
+            # Cross Entropy senza pesi
             criterion = nn.CrossEntropyLoss()
-            print(f"Using CrossEntropyLoss with no class weights")
+            print(f"Utilizzando CrossEntropyLoss senza class weights")
         else:
             raise ValueError(f"Loss type '{loss_type}' non supportato")
 
@@ -99,8 +97,7 @@ class Trainer:
         opt_name = self.config.get('training.optimizer', 'adamw').lower()
         lr = self.config['training']['learning_rate']
 
-
-        # Solo parametri trainable
+        # Solo parametri addestrabili
         trainable_params = filter(lambda p: p.requires_grad, self.model.parameters())
 
         if opt_name == 'adam':
@@ -176,7 +173,7 @@ class Trainer:
                 frames, labels, lengths, mask, metadata = batch_data
                 openface = None
 
-            # Muove su device
+            # Muove su dispositivo
             frames = frames.to(self.device)
             labels = labels.to(self.device)
             mask = mask.to(self.device)
@@ -187,7 +184,7 @@ class Trainer:
             with torch.amp.autocast('cuda'):
                 if self.is_multimodal:
                     logits, attention_dict = self.model(frames, mask, openface)
-                    attention_weights = attention_dict['video']  # Usa video attention per stats
+                    attention_weights = attention_dict['video']
                 else:
                     logits, attention_weights = self.model(frames, mask)
 
@@ -208,7 +205,7 @@ class Trainer:
                 )
 
             # Optimizer step ottimizzato per Mixed Precision Training
-            self.scaler.step(self.optimizer)  # Invece di optimizer.step()
+            self.scaler.step(self.optimizer)
             self.scaler.update()
 
             # Calcola metriche batch
@@ -234,7 +231,7 @@ class Trainer:
         epoch_duration = time.time() - epoch_start_time
         current_lr = self.optimizer.param_groups[0]['lr']
 
-        # Compute epoch metrics
+        # Computa metriche epoch
         metrics = self.metrics_tracker.compute_epoch_metrics(
             phase='train',
             learning_rate=current_lr,
@@ -263,7 +260,7 @@ class Trainer:
                 frames, labels, lengths, mask, metadata = batch_data
                 openface = None
 
-            # Muove su device
+            # Muove su dispositivo
             frames = frames.to(self.device)
             labels = labels.to(self.device)
             mask = mask.to(self.device)
@@ -301,7 +298,7 @@ class Trainer:
 
         epoch_duration = time.time() - epoch_start_time
 
-        # Compute epoch metrics
+        # Computa metriche epoch
         metrics = self.metrics_tracker.compute_epoch_metrics(
             phase='val',
             epoch_duration=epoch_duration
@@ -314,7 +311,7 @@ class Trainer:
         Salva checkpoint del modello.
 
         Args:
-            metrics_val: Metriche validation (opzionale)
+            metrics_val: Metriche validation
             is_best: Se True, salva come best model
         """
         checkpoint = {
@@ -351,15 +348,12 @@ class Trainer:
         """
         num_epochs = num_epochs or self.config['training']['num_epochs']
 
-        print("\n" + "=" * 80)
-        print("INIZIO TRAINING")
-        print("=" * 80)
-        print(f"Epochs: {num_epochs}")
-        print(f"Train batches: {len(self.train_loader)}")
+        print("\nINIZIO TRAINING\n")
+        print(f"Epoch: {num_epochs}")
+        print(f"Batch di train: {len(self.train_loader)}")
         if self.val_loader:
-            print(f"Val batches: {len(self.val_loader)}")
-        print(f"Multimodal: {self.is_multimodal}")
-        print("=" * 80 + "\n")
+            print(f"Batch di validation: {len(self.val_loader)}")
+        print(f"Multimodal: {self.is_multimodal}\n")
 
         start_time = time.time()
 
@@ -407,12 +401,9 @@ class Trainer:
         # Training completato
         elapsed_time = time.time() - start_time
 
-        print("\n" + "=" * 80)
-        print("✅ TRAINING COMPLETATO!")
-        print("=" * 80)
+        print("\n✅ TRAINING COMPLETATO!\n")
         print(f"Tempo totale: {elapsed_time / 3600:.2f} ore")
-        print(f"Miglior valore F1: {self.best_val_f1:.4f}")
-        print("=" * 80 + "\n")
+        print(f"Miglior valore F1: {self.best_val_f1:.4f}\n")
 
         # Salva metriche e genera grafici
         self._save_final_results(total_training_time=elapsed_time)
@@ -423,9 +414,7 @@ class Trainer:
         Args:
             total_training_time: Tempo totale training in secondi
         """
-        print("\n" + "=" * 80)
-        print("SALVATAGGIO RISULTATI FINALI")
-        print("=" * 80 + "\n")
+        print("\nSALVATAGGIO RISULTATI FINALI\n")
 
         # Timestamp per organizzare i risultati
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -437,7 +426,7 @@ class Trainer:
             'total_training_time_hours': total_training_time / 3600,
             'average_epoch_time_seconds': total_training_time / (self.current_epoch + 1),
 
-            # Hyperparameters usati
+            # Iperparametri usati
             'hyperparameters': {
                 'batch_size': self.config['training']['batch_size'],
                 'learning_rate': self.config['training']['learning_rate'],
@@ -458,7 +447,7 @@ class Trainer:
         }
 
 
-        # Salva metrics history
+        # Salva storia metriche
         self.metrics_tracker.save_metrics(
             save_dir=results_subdir,
             filename='training_metrics_summary.json',
@@ -474,7 +463,7 @@ class Trainer:
             show=False
         )
 
-        print(f"\n📁 Tutti i risultati salvati in: {results_subdir.resolve()}")
+        print(f"\n Tutti i risultati salvati in: {results_subdir.resolve()}")
 
 
 class EarlyStopping:
@@ -510,7 +499,7 @@ class EarlyStopping:
         # Non c'è miglioramento
         elif score < self.best_score + self.min_delta:
             self.counter += 1
-            # Il counter ha raggiunto il limite, interrompi esecuzione
+            # Il contatore ha raggiunto il limite, interrompi esecuzione
             if self.counter >= self.patience:
                 self.should_stop = True
         # C'è miglioramento

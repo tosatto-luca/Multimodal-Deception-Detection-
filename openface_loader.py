@@ -1,9 +1,9 @@
 """
 OpenFace Feature Loader
-Carica e preprocessa le features OpenFace da CSV per deception detection
+Carica e preprocessa le feature OpenFace da CSV
 
 Features estratte:
-- Action Units (35): 17 intensity + 18 presence
+- Action Units (35): 17 intensità + 18 presenza
 - Gaze (8): direzione sguardo 3D per entrambi gli occhi
 - Pose (6): traslazione e rotazione testa
 """
@@ -17,7 +17,7 @@ from typing import List, Optional
 
 class OpenFaceLoader:
     """
-    Carica e preprocessa le features OpenFace da CSV
+    Carica e preprocessa le feature OpenFace da CSV
     """
 
     def __init__(self,
@@ -43,27 +43,27 @@ class OpenFaceLoader:
         self.normalize = normalize
 
         if not self.csv_dir.exists():
-            raise FileNotFoundError(f"OpenFace CSV directory non trovata: {csv_dir}")
+            raise FileNotFoundError(f"Cartella con i CSV OpenFace non trovata: {csv_dir}")
 
         # Definisce le colonne da estrarre
-        self._define_feature_columns()
+        self._feature_columns()
 
-        # Statistiche per normalization
+        # Statistiche per normalizzazione
         self.feature_stats = None
 
-        # Dimensione totale features
+        # Dimensione totale feature
         self.feature_dim = self._compute_feature_dim()
 
         if verbose:
             print(f"OpenFaceLoader inizializzato:")
-            print(f"  AUs:   {use_aus} ({'35 features' if use_aus else '0 features'})")
-            print(f"  Gaze:  {use_gaze} ({'8 features' if use_gaze else '0 features'})")
-            print(f"  Pose:  {use_pose} ({'6 features' if use_pose else '0 features'})")
-            print(f"  Total: {self.feature_dim} features")
-            print(f"  Normalize: {normalize}")
+            print(f"  AUs:   {use_aus} ({'35 feature' if use_aus else '0 feature'})")
+            print(f"  Gaze:  {use_gaze} ({'8 feature' if use_gaze else '0 feature'})")
+            print(f"  Pose:  {use_pose} ({'6 feature' if use_pose else '0 feature'})")
+            print(f"  Totale: {self.feature_dim} feature")
+            print(f"  Normalizza: {normalize}")
 
-    def _define_feature_columns(self):
-        """Definisce quali colonne estrarre dal CSV OpenFace"""
+    def _feature_columns(self):
+        """Indica quali colonne estrarre dal CSV OpenFace"""
 
         # Action Units (17 intensity + 18 presence = 35 totali)
         self.au_intensity_cols = [
@@ -80,21 +80,19 @@ class OpenFaceLoader:
             'AU26_c', 'AU28_c', 'AU45_c'
         ]
 
-        # Gaze (8 features: 3D direction per entrambi gli occhi + angoli)
         self.gaze_cols = [
             'gaze_0_x', 'gaze_0_y', 'gaze_0_z',
             'gaze_1_x', 'gaze_1_y', 'gaze_1_z',
             'gaze_angle_x', 'gaze_angle_y'
         ]
 
-        # Pose (6 features: translation + rotation)
         self.pose_cols = [
             'pose_Tx', 'pose_Ty', 'pose_Tz',
             'pose_Rx', 'pose_Ry', 'pose_Rz'
         ]
 
     def _compute_feature_dim(self) -> int:
-        """Calcola dimensione totale features"""
+        """Calcola dimensione totale feature"""
         dim = 0
         if self.use_aus:
             dim += len(self.au_intensity_cols) + len(self.au_presence_cols)  # 35
@@ -109,10 +107,10 @@ class OpenFaceLoader:
         Carica CSV OpenFace per una clip
 
         Args:
-            clip_name: Nome della clip (es. 'AN_WILTY_EP15_lie4')
+            clip_name: Nome della clip
 
         Returns:
-            DataFrame con features selezionate o None se non trovato
+            DataFrame con feature selezionate o None se non trovato
         """
         csv_path = self.csv_dir / f"{clip_name}.csv"
 
@@ -125,12 +123,12 @@ class OpenFaceLoader:
             df.columns = df.columns.str.strip()
             return df
         except Exception as e:
-            print(f"❌ Errore caricamento CSV {clip_name}: {e}")
+            print(f" Errore caricamento CSV {clip_name}: {e}")
             return None
 
     def extract_features(self, df: pd.DataFrame) -> np.ndarray:
         """
-        Estrae features selezionate dal DataFrame
+        Estrae feature selezionate dal DataFrame
 
         Args:
             df: DataFrame OpenFace completo
@@ -170,13 +168,13 @@ class OpenFaceLoader:
             features: (num_frames, feature_dim)
 
         Returns:
-            features normalizzate
+            feature normalizzate
         """
         if not self.normalize:
             return features
 
         # Z-score normalization: (x - mean) / std
-        # Calcola su tutti i frame della clip
+        # Calcolata su tutti i frame della clip
         mean = features.mean(axis=0, keepdims=True)
         std = features.std(axis=0, keepdims=True)
 
@@ -189,7 +187,7 @@ class OpenFaceLoader:
 
     def load_and_preprocess(self, clip_name: str) -> Optional[torch.Tensor]:
         """
-        Pipeline completa: carica CSV, estrae features, normalizza
+        Pipeline completa: carica CSV, estrae feature, normalizza
 
         Args:
             clip_name: Nome della clip
@@ -202,22 +200,22 @@ class OpenFaceLoader:
         if df is None:
             return None
 
-        # 2. Estrae features
+        # 2. Estrae feature
         features = self.extract_features(df)
 
-        # 3. Gestione NaN/Inf
+        # 3. Gestisce NaN/Inf
         features = np.nan_to_num(features, nan=0.0, posinf=0.0, neginf=0.0)
 
-        # 4. Normalizzazione
+        # 4. Normalizza
         features = self.normalize_features(features)
 
-        # 5. Converti a tensor
+        # 5. Converte a tensor
         features_tensor = torch.from_numpy(features).float()
 
         return features_tensor
 
     def get_feature_names(self) -> List[str]:
-        """Ritorna lista nomi features"""
+        """Ritorna lista nomi feature"""
         names = []
         if self.use_aus:
             names.extend([col.strip() for col in self.au_intensity_cols])

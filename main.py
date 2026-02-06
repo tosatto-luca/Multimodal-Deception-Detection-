@@ -1,5 +1,5 @@
 """
-Deception Detection - Main Pipeline
+Deception Detection - Main
 Gestisce preprocessing, training e test del modello
 """
 
@@ -9,7 +9,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from src.config_loader import load_config
-from scripts.frame_extractor import process_dolos_with_faces
+from scripts.frame_extractor import process_dataset_with_faces
 from src.dataset import DOLOSDataset, collate_fn_with_padding, load_dolos_fold
 from src.train import train_model
 from src.model import build_model
@@ -45,8 +45,6 @@ def parse_args():
     # Split con fold DOLOS
     parser.add_argument('--dolos_fold', action='store_true',
                         help='Usa fold DOLOS ufficiali')
-
-    # AGGIUNGI QUESTO
     parser.add_argument('--fold_idx', type=int, choices=[1, 2, 3], help='Override fold index (1, 2, or 3)')
 
     return parser.parse_args()
@@ -54,12 +52,10 @@ def parse_args():
 
 def preprocess(config):
     """
-    Modalità per l'estrazione dei frame dai video con face detection
+    Modalità per l'estrazione dei frame dai video con rilevamento del volto
     Utilizza Haar
     """
-    print("\n" + "="*80)
-    print("PREPROCESSING: Estrazione frame con face detection")
-    print("="*80)
+    print("\nPREPROCESSING: Estrazione frame con face detection\n")
 
     video_dir = Path(config.get('paths.video_dir'))
     frames_dir = Path(config.get('paths.frames_dir'))
@@ -67,11 +63,11 @@ def preprocess(config):
     print(f"  Cartella delle clip: {video_dir.resolve()}")
 
     if not video_dir.exists():
-        raise FileNotFoundError(f"Directory video non trovata: {video_dir}")
+        raise FileNotFoundError(f"Cartella video non trovata: {video_dir}")
 
     frames_dir.mkdir(parents=True, exist_ok=True)
 
-    process_dolos_with_faces(
+    process_dataset_with_faces(
         video_dir=str(video_dir),
         output_base_dir=str(frames_dir),
         fps=config.get('preprocessing.fps'),
@@ -80,7 +76,7 @@ def preprocess(config):
         save_failed_frames=config.get('preprocessing.face_detection.save_failed_frames')
     )
 
-    print(f"\n✓ Preprocessing completato!")
+    print(f"\n Preprocessing completato!")
     print(f"  Frame salvati in: {frames_dir}")
 
 
@@ -93,9 +89,7 @@ def create_dataloaders(config, use_dolos_fold=False):
         use_dolos_fold: Se True, utilizza i fold DOLOS ufficiali
         Se False, utilizza random split (più veloce per test)
     """
-    print("\n" + "="*80)
-    print("CARICAMENTO DATASET")
-    print("="*80)
+    print("\nCARICAMENTO DATASET\n")
 
     frames_dir = config.get('paths.frames_dir')
     batch_size = config['training']['batch_size']
@@ -106,7 +100,6 @@ def create_dataloaders(config, use_dolos_fold=False):
 
     if use_dolos_fold:
         # Usa fold DOLOS ufficiali
-
         from src.dataset import create_dolos_fold_split
 
         fold_idx = config.get('dataset.fold_idx', 1)
@@ -118,7 +111,7 @@ def create_dataloaders(config, use_dolos_fold=False):
             annotation_file=annotation_file,
             train_fold_path=train_fold_path,
             test_fold_path=test_fold_path,
-            val_ratio=config.get('dataset.val_ratio', 0.2),
+            val_ratio=config.get('dataset.val_ratio', 0.15),
             seed=config.get('dataset.seed', 42),
             max_frames=50,
             use_openface=use_openface,
@@ -153,10 +146,10 @@ def create_dataloaders(config, use_dolos_fold=False):
         pin_memory=config['training']['pin_memory']
     )
 
-    print(f"\n✓ Dataset caricati:")
-    print(f"  Train: {len(train_dataset)} clips")
-    print(f"  Val:   {len(val_dataset)} clips")
-    print(f"  Test:  {len(test_dataset)} clips")
+    print(f"\n Dataset caricati:")
+    print(f"  Train: {len(train_dataset)} clip")
+    print(f"  Val:   {len(val_dataset)} clip")
+    print(f"  Test:  {len(test_dataset)} clip")
 
     return train_loader, val_loader, test_loader
 
@@ -167,9 +160,7 @@ def test_with_real_batch(config, use_dolos_fold=False):
         Esegue un test con un batch reale dal dataset
         Verifica che tutto funzioni prima del training completo.
     """
-    print("\n" + "="*80)
-    print("TEST CON BATCH REALE")
-    print("="*80)
+    print("\nTEST CON BATCH REALE\n")
 
     # Crea il dataloader
     train_loader, _, _ = create_dataloaders(config, use_dolos_fold)
@@ -188,18 +179,18 @@ def test_with_real_batch(config, use_dolos_fold=False):
         openface = None
 
     print(f"\nBatch info:")
-    print(f"  Frames shape: {frames.shape}")
+    print(f"  Shape frame: {frames.shape}")
     print(f"  Labels: {labels}")
     print(f"  Lengths: {lengths}")
-    print(f"  Clip names: {metadata['clip_names']}")
+    print(f"  Nomi delle clip: {metadata['clip_names']}")
     if openface is not None:
-        print(f"  OpenFace shape: {openface.shape}")
+        print(f"  Shape OpenFace: {openface.shape}")
         openface = openface.to(device)
     else:
         print(f"  OpenFace: None")
 
     # Forward pass
-    print("\nForward pass...")
+    print("\nForward pass")
     frames = frames.to(device)
     mask = mask.to(device)
 
@@ -215,38 +206,36 @@ def test_with_real_batch(config, use_dolos_fold=False):
             logits, attention_weights = model(frames, mask)
 
     print(f"\nOutput:")
-    print(f"  Logits shape: {logits.shape}")
-    print(f"  Attention weights shape: {attention_weights.shape}")
+    print(f"  Shape logits: {logits.shape}")
+    print(f"  Shape pesi d'attenzione: {attention_weights.shape}")
 
-    # Predictions
+    # Predizioni
     predictions = torch.argmax(logits, dim=1)
     probabilities = torch.softmax(logits, dim=1)
 
-    print(f"\nPredictions:")
+    print(f"\nPredizioni:")
     for i in range(len(predictions)):
         pred_class = 'Truth' if predictions[i] == 0 else 'Deception'
         true_class = 'Truth' if labels[i] == 0 else 'Deception'
         conf = probabilities[i, predictions[i]].item()
 
         print(f"  {metadata['clip_names'][i]}:")
-        print(f"    True: {true_class}, Predicted: {pred_class}, Confidence: {conf:.3f}")
+        print(f"    True: {true_class}, Predetto: {pred_class}, Confidence: {conf:.3f}")
 
-    print(f"\n✓ Test con batch reale completato!")
+    print(f"\n Test con batch reale completato")
     print(f"  Il modello è pronto per training completo")
 
 
 def demo_mode(config, use_dolos_fold=False):
     """
     Modalità demo: mini-training su subset piccolo per test rapido.
-    Utile per verificare che tutto funzioni prima del training completo.
+    Per verificare che tutto funzioni prima del training completo.
 
     Args:
         config: config.yaml
         use_dolos_fold: Se True, usa fold DOLOS ufficiali
     """
-    print("\n" + "="*80)
-    print("DEMO MODE: Mini-training + test su subset piccolo per verifiche rapide.")
-    print("="*80)
+    print("\nMODALITA DEMO: Mini-training + test su subset piccolo per verifiche rapide.\n")
 
     # Override config per demo veloce
     original_epochs = config['training']['num_epochs']
@@ -258,16 +247,16 @@ def demo_mode(config, use_dolos_fold=False):
     })
 
     print(f"\nConfigurazione demo:")
-    print(f"  Epochs: 3 (original: {original_epochs})")
-    print(f"  Batch size: 2")
-    print(f"  Device: {config['training']['device']}")
+    print(f"  Epoch: 3")
+    print(f"  Dimensione batch: 2")
+    print(f"  Dispositivo: {config['training']['device']}")
     print(f"  Split: {'DOLOS Fold' if use_dolos_fold else 'Random'}")
 
-    # Crea dataloaders con RANDOM split
+    # Crea dataloaders con random split
     train_loader, val_loader, test_loader = create_dataloaders(config, use_dolos_fold=use_dolos_fold)
 
     # Limita a pochi batch per demo
-    print(f"\n⚠️  Demo mode: usando solo 20 samples train, 6 val")
+    print(f"\n  Modalità demo: usando solo 20 campioni per train e 6 per validation")
 
     # Prendi solo primi N samples
     train_indices = np.arange(min(20, len(train_loader.dataset)))
@@ -289,20 +278,16 @@ def demo_mode(config, use_dolos_fold=False):
         collate_fn=collate_fn_with_padding
     )
 
-    print("\n" + "=" * 80)
-    print("FASE 1: MINI-TRAINING")
-    print("=" * 80)
+    print("\nFASE 1: MINI-TRAINING\n")
 
     # Training
     trainer = train_model(config, train_loader, val_loader)
 
     print(f"\n✅ Training demo completato!")
-    print(f"   Best val F1: {trainer.best_val_f1:.4f}")
+    print(f"   Miglior F1 validation: {trainer.best_val_f1:.4f}")
 
     # Test
-    print("\n" + "=" * 80)
-    print("FASE 2: MINI-TEST")
-    print("=" * 80)
+    print("\nFASE 2: MINI-TEST\n")
 
     # Crea subset ridotto del test set
     test_indices = np.arange(min(10, len(test_loader.dataset)))
@@ -314,7 +299,7 @@ def demo_mode(config, use_dolos_fold=False):
         collate_fn=collate_fn_with_padding
     )
 
-    print(f"⚠️ Demo test: usando solo {len(test_subset)} clip test")
+    print(f" Demo test: usando solo {len(test_subset)} clip di test")
 
     # Carica best model e testa
     best_model_path = Path(config.get('paths.models_dir')) / 'best_model.pth'
@@ -324,23 +309,21 @@ def demo_mode(config, use_dolos_fold=False):
         checkpoint = torch.load(best_model_path, map_location=device, weights_only=False)
         trainer.model.load_state_dict(checkpoint['model_state_dict'])
 
-        print(f"✅ Best model caricato (epoch {checkpoint['epoch'] + 1})")
+        print(f"✅ Miglior modello caricato (epoch {checkpoint['epoch'] + 1})")
 
         test_metrics = evaluate_model(
             model=trainer.model,
             config=config,
             test_loader=test_loader_mini,
-            save_results=True,
-            max_attention_samples=3
+            save_results=True
         )
 
         print(f"\n✅ Mini-test completato!")
-        print(f"   Test F1: {test_metrics['f1']:.4f}")
+        print(f"  F1 di test: {test_metrics['f1']:.4f}")
     else:
-        print("⚠️ Best model non trovato, salto test")
+        print("️Miglior modello non trovato, salto test")
 
     print(f"\n✅ Demo completato!")
-    print(f"   Se tutto è OK, esegui training completo con --mode train")
 
 
 def train(config,  use_dolos_fold=False):
@@ -352,9 +335,7 @@ def train(config,  use_dolos_fold=False):
         use_dolos_fold: Se True, utilizza i fold DOLOS ufficiali
         Se False, utilizza random split (più veloce per test)
     """
-    print("\n" + "="*80)
-    print("TRAINING COMPLETO")
-    print("="*80)
+    print("\nTRAINING COMPLETO\n")
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = Path(config.get('paths.models_dir')) / f"run_{timestamp}"
@@ -364,7 +345,7 @@ def train(config,  use_dolos_fold=False):
     # Crea dataloaders
     train_loader, val_loader, test_loader = create_dataloaders(config, use_dolos_fold)
 
-    # Costruisce il trainer, ovvero costruisce il modello e lo addestra
+    # Costruisce il trainer e addestra il modello
     trainer = train_model(config, train_loader, val_loader)
 
     # Salva modello finale
@@ -375,7 +356,7 @@ def train(config,  use_dolos_fold=False):
         'best_val_f1': trainer.best_val_f1
     }, final_model_path)
 
-    print(f"\n✓ Modello finale salvato: {final_model_path}")
+    print(f"\n Modello finale salvato: {final_model_path}")
 
     return trainer
 
@@ -389,7 +370,7 @@ def test(config, use_dolos_fold=False):
         use_dolos_fold: Se True, usa test fold DOLOS
     """
 
-    # 1. Trova l'ultima run di training e carica il best model
+    # 1. Trova l'ultima run di training e carica il miglior modello
     models_dir = Path(config.get('paths.models_dir'))
     run_dirs = sorted(models_dir.glob('run_*'))
 
@@ -398,16 +379,16 @@ def test(config, use_dolos_fold=False):
         print("   Esegui prima il training con: python main.py --mode train --dolos_fold")
         return
 
-    # Prende la più recente
+    # Prende la cartella della run più recente
     latest_run = run_dirs[-1]
     best_model_path = latest_run / 'best_model.pth'
 
     if not best_model_path.exists():
-        print(f"❌ Modello migliore non trovato: {best_model_path}")
+        print(f" Modello migliore non trovato: {best_model_path}")
         print("   Esegui prima il training!")
         return
 
-    print(f"\n📂 Caricando il modello migliore da: {best_model_path}")
+    print(f"\n Caricando il modello migliore da: {best_model_path}")
 
     # 2. Carica test set
     frames_dir = config.get('paths.frames_dir')
@@ -458,7 +439,7 @@ def test(config, use_dolos_fold=False):
         pin_memory=config.get('training.pin_memory', True)
     )
 
-    print(f"✅ Set di test caricato: {len(test_dataset)} clips")
+    print(f"✅ Set di test caricato: {len(test_dataset)} clip")
 
     # 3. Carica modello
     device = torch.device(config['training']['device'])
@@ -470,26 +451,25 @@ def test(config, use_dolos_fold=False):
 
     print(f"✅ Modello migliore caricato (epoch {checkpoint['epoch'] + 1})")
 
-    # 4. Esegui evaluation
+    # 4. Esegui test
     test_metrics = evaluate_model(
         model=model,
         config=config,
         test_loader=test_loader,
-        save_results=True,
-        max_attention_samples=5
+        save_results=True
     )
 
     return test_metrics
 
-def convert_to_json_serializable(obj):
+def convert_to_json(obj):
     """Converte ricorsivamente numpy arrays in liste per JSON"""
     import numpy as np
     if isinstance(obj, np.ndarray):
         return obj.tolist()
     elif isinstance(obj, dict):
-        return {k: convert_to_json_serializable(v) for k, v in obj.items()}
+        return {k: convert_to_json(v) for k, v in obj.items()}
     elif isinstance(obj, (list, tuple)):
-        return [convert_to_json_serializable(item) for item in obj]
+        return [convert_to_json(item) for item in obj]
     elif isinstance(obj, (np.integer, np.floating)):
         return float(obj)
     else:
@@ -503,7 +483,7 @@ def main():
     # Carica config
     config = load_config(args.config)
 
-    # Override da CLI
+    # Override da linea di comando
     if args.batch_size:
         config.update({'training': {'batch_size': args.batch_size}})
     if args.lr:
@@ -515,7 +495,7 @@ def main():
     if args.fold_idx:
         config.update({'dataset': {'fold_idx': args.fold_idx}})
 
-    # Crea directory
+    # Crea cartelle
     config.create_directories()
 
     # Esegui modalità richiesta
@@ -536,9 +516,7 @@ def main():
     elif args.mode == 'test':
         test(config, use_dolos_fold=args.dolos_fold)
 
-    print("\n" + "="*80)
-    print("✓ COMPLETATO")
-    print("="*80)
+    print("\nCOMPLETATO\n")
 
 
 if __name__ == "__main__":

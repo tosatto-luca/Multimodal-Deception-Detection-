@@ -24,9 +24,7 @@ def main():
 
     frame_counts = np.array(frame_counts)
 
-    print("="*70)
-    print("ANALISI DISTRIBUZIONE FRAME")
-    print("="*70)
+    print("ANALISI DISTRIBUZIONE FRAME\n")
     print(f"\nClip totali: {len(frame_counts)}")
     print(f"\nStatistiche frame per clip:")
     print(f"  Min:     {frame_counts.min()}")
@@ -52,26 +50,24 @@ def main():
     # Plot distribuzione
     plt.figure(figsize=(12, 6))
 
-    # --- GRAFICO 1: Scala Logaritmica con etichette reali ---
+    # GRAFICO 1: Scala Logaritmica con etichette reali
     plt.subplot(1, 2, 1)
-    # log=True attiva la scala logaritmica per visualizzare le barre basse
     plt.hist(frame_counts[frame_counts <= 1000], bins=50, edgecolor='black', log=True)
 
     plt.xlabel('Numero frame')
     plt.ylabel('Numero clip')
     plt.title('Distribuzione Frame per Clip in scala logaritmica')
 
-    # --- QUI LA MAGIA: Imposta i numeri reali (10, 100, 1000) ---
     ax = plt.gca()
-    ax.yaxis.set_major_formatter(ScalarFormatter())  # Usa numeri interi, non 10^x
+    ax.yaxis.set_major_formatter(ScalarFormatter())  # Usa numeri interi
     ax.ticklabel_format(axis='y', style='plain')  # Disabilita notazione scientifica
 
     plt.axvline(x=30, color='r', linestyle='--', label='max_frames=30')
     plt.axvline(x=50, color='g', linestyle='--', label='max_frames=50')
     plt.legend()
-    plt.grid(True, which="both", alpha=0.3)  # 'which="both"' mostra la griglia anche per i valori intermedi
+    plt.grid(True, which="both", alpha=0.3)
 
-    # --- GRAFICO 2: Zoom Lineare (Invariato) ---
+    # GRAFICO 2: Zoom Lineare
     plt.subplot(1, 2, 2)
     plt.hist(frame_counts[frame_counts <= 200], bins=50, edgecolor='black')
     plt.xlabel('Numero frame')
@@ -85,7 +81,6 @@ def main():
     plt.tight_layout()
     plt.savefig('frame_distribution_log.png', dpi=150, bbox_inches='tight')
     print(f"\n✅ Grafico salvato in: frame_distribution_log.png")
-    print("=" * 70)
 
 if __name__ == "__main__":
     main()

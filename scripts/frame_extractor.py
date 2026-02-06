@@ -1,11 +1,13 @@
+"""
+Frame extractor - Estrae i frame con ritaglio del volto dalle clip.
+Utilizza Haar Cascade come algoritmo per l'estrazione
+"""
 import cv2
 import os
-import torch
 from pathlib import Path
 from tqdm import tqdm
 
 
-# Face detection
 
 class FaceDetector:
 
@@ -15,15 +17,15 @@ class FaceDetector:
             device: 'cpu' o 'cuda'
         """
         self.device = device
-        """Inizializza Haar Cascade (fallback veloce)."""
+        """Inizializza Haar Cascade"""
         cascade_path = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
         self.detector = cv2.CascadeClassifier(cascade_path)
-        print("✓ Haar Cascade caricato")
+        print("Haar Cascade caricato")
 
 
     def detect_and_crop(self, frame, margin=0.3, target_size=(224, 224)):
         """
-        Rileva volto e ritorna crop centrato.
+        Rileva volto e ritorna ritaglio centrato.
 
         Args:
             frame: numpy array (H, W, 3) in RGB
@@ -31,7 +33,7 @@ class FaceDetector:
             target_size: dimensione output
 
         Returns:
-            face_crop: numpy array del volto ritagliato, None se non trovato -> Face detection con Haar Cascade
+            face_crop: numpy array del volto ritagliato, None se non trovato
         """
         gray = cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY)
         faces = self.detector.detectMultiScale(
@@ -66,7 +68,7 @@ class FaceDetector:
         x2 = min(w, x2 + margin_w)
         y2 = min(h, y2 + margin_h)
 
-        # Crop e resize
+        # Taglio e ridimensionamento
         face_crop = frame[y1:y2, x1:x2]
 
         if face_crop.size == 0:
@@ -76,19 +78,18 @@ class FaceDetector:
         return face_resized
 
 
-# Estrazione frame con face crop
-
+# Estrazione frame con ritaglio del volto
 def extract_frames_with_faces(video_path, output_dir, device, fps=5,
                               face_detector=None, img_size=(224, 224),
                               save_failed_frames=False):
     """
-    Estrae frame con face detection e crop.
+    Estrae frame con riconoscimento e ritaglio del volto
 
     Args:
         video_path: Path al video
-        output_dir: Directory output
+        output_dir: Cartella output
         device: 'cuda' or 'cpu'
-        fps: Frame per second da estrarre
+        fps: Frame per secondo da estrarre
         face_detector: Istanza di FaceDetector
         img_size: Dimensione finale
         save_failed_frames: Se True, salva frame senza volto come fallback
@@ -124,7 +125,7 @@ def extract_frames_with_faces(video_path, output_dir, device, fps=5,
             # Converti BGR to RGB
             frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
-            # Detect e crop volto
+            # Riconosce e ritaglia il volto
             face_crop = face_detector.detect_and_crop(
                 frame_rgb,
                 margin=0.3,
@@ -132,7 +133,7 @@ def extract_frames_with_faces(video_path, output_dir, device, fps=5,
             )
 
             if face_crop is not None:
-                # Salva face crop
+                # Salva volto ritagliato
                 frame_filename = f"frame_{saved_count:06d}.jpg"
                 frame_path = os.path.join(output_dir, frame_filename)
                 face_bgr = cv2.cvtColor(face_crop, cv2.COLOR_RGB2BGR)
@@ -162,10 +163,10 @@ def extract_frames_with_faces(video_path, output_dir, device, fps=5,
     }
 
 
-def process_dolos_with_faces(video_dir, output_base_dir, device,
-                             fps=5, img_size=(224, 224), save_failed_frames=True):
+def process_dataset_with_faces(video_dir, output_base_dir, device,
+                               fps=5, img_size=(224, 224), save_failed_frames=True):
     """
-    Processa dataset DOLOS con face detection.
+    Processa il dataset per estrarre i frame da ogni clip con riconoscimento e ritaglio del volto
     """
     video_dir = Path(video_dir)
     output_base_dir = Path(output_base_dir)
@@ -213,11 +214,7 @@ def process_dolos_with_faces(video_dir, output_base_dir, device,
             print(f"\n Errore {video_path.name}: {str(e)}")
             stats['failed'] += 1
 
-    print(f"\n{'=' * 50}")
-    print(f"Completato!")
+    print(f"\nCompletato")
     print(f"Video processati: {stats['success']}/{len(video_files)}")
     print(f"Frame totali: {stats['total_frames']}")
-    print(f"Face detection failures: {stats['total_failed_detections']}")
-    print(
-        f"Detection rate globale: {(stats['total_frames'] / (stats['total_frames'] + stats['total_failed_detections']) * 100):.1f}%")
-    print(f"{'=' * 50}")
+    print(f"Riconoscimento dei volti falliti: {stats['total_failed_detections']}")

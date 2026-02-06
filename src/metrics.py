@@ -1,5 +1,4 @@
 """
-Metrics Tracking & Visualization
 Sistema completo per tracciare metriche durante training e generare grafici finali
 """
 
@@ -62,7 +61,7 @@ class MetricsTracker:
             loss: scalar, loss del batch (opzionale)
             probabilities: (batch_size, num_classes) probabilità (opzionale)
         """
-        # Converti a numpy (prima muove su cpu)
+        # Muove su cpu e converte a numpy
         if torch.is_tensor(predictions):
             predictions = predictions.detach().cpu().numpy()
         if torch.is_tensor(targets):
@@ -124,7 +123,6 @@ class MetricsTracker:
         if self.epoch_probabilities:
             probabilities = np.array(self.epoch_probabilities)
             if probabilities.shape[1] == self.num_classes:
-                # Usa probabilità classe positiva (deception = classe 1)
                 fpr, tpr, _ = roc_curve(targets, probabilities[:, 1])
                 metrics['roc_auc'] = auc(fpr, tpr)
                 metrics['roc_curve'] = {'fpr': fpr.tolist(), 'tpr': tpr.tolist()}
@@ -149,12 +147,10 @@ class MetricsTracker:
 
     def print_epoch_summary(self, epoch, metrics_train, metrics_val=None):
         """Stampa riassunto metriche per epoch"""
-        print(f"\n{'=' * 70}")
-        print(f"EPOCH {epoch + 1} SUMMARY")
-        print(f"{'=' * 70}")
+        print(f"\nRIEPILOGO EPOCH {epoch + 1}\n")
 
         # Training metrics
-        print(f"\n📊 TRAINING:")
+        print(f"\n TRAINING:")
         print(f"  Loss:      {metrics_train['loss']:.4f}")
         print(f"  Accuracy:  {metrics_train['accuracy']:.4f}")
         print(f"  Precision: {metrics_train['precision']:.4f}")
@@ -162,13 +158,13 @@ class MetricsTracker:
         print(f"  F1 Score:  {metrics_train['f1']:.4f}")
 
         if 'epoch_duration_seconds' in metrics_train:
-            print(f"  Duration:  {metrics_train['epoch_duration_seconds']:.1f}s")
+            print(f"  Durata:  {metrics_train['epoch_duration_seconds']:.1f}s")
         if 'learning_rate' in metrics_train:
             print(f"  LR:        {metrics_train['learning_rate']:.6f}")
 
         # Validation metrics
         if metrics_val:
-            print(f"\n📊 VALIDATION:")
+            print(f"\n VALIDATION:")
             print(f"  Loss:      {metrics_val['loss']:.4f}")
             print(f"  Accuracy:  {metrics_val['accuracy']:.4f}")
             print(f"  Precision: {metrics_val['precision']:.4f}")
@@ -178,14 +174,14 @@ class MetricsTracker:
             if 'roc_auc' in metrics_val:
                 print(f"  ROC-AUC:   {metrics_val['roc_auc']:.4f}")
             if 'epoch_duration_seconds' in metrics_val:
-                print(f"  Duration:  {metrics_val['epoch_duration_seconds']:.1f}s")
+                print(f"  Durata:  {metrics_val['epoch_duration_seconds']:.1f}s")
 
-            print(f"\n🏆 Best Val F1: {self.best_val_f1:.4f} (Epoch {self.best_epoch + 1})")
+            print(f"\n Miglior Val F1: {self.best_val_f1:.4f} (Epoch {self.best_epoch + 1})")
 
-        print(f"{'=' * 70}\n")
+        print(f"\n")
 
     def save_metrics(self, save_dir, filename='metrics_history.json', extra_info=None):
-        """Salva la metric history in uno JSON"""
+        """Salva la metric history in un JSON"""
         save_path = Path(save_dir) / filename
         save_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -214,7 +210,7 @@ class MetricsTracker:
         cm = confusion_matrix(targets, predictions)
 
         np.save(save_path, cm)
-        print(f"✓ Confusion matrix salvata in: {save_path}")
+        print(f" Confusion matrix salvata in: {save_path}")
 
         return cm
 
@@ -229,16 +225,14 @@ class MetricsTracker:
             digits=4
         )
 
-        print("\n" + "=" * 70)
-        print("CLASSIFICATION REPORT")
-        print("=" * 70)
+        print("\nCLASSIFICATION REPORT\n")
         print(report)
 
         if save_dir:
             save_path = Path(save_dir) / 'classification_report.txt'
             with open(save_path, 'w') as f:
                 f.write(report)
-            print(f"✓ Report salvato in: {save_path}")
+            print(f" Report salvato in: {save_path}")
 
         return report
 
@@ -293,11 +287,10 @@ class MetricsVisualizer:
                     label='Training', marker='o', linewidth=2,
                     color=self.colors['train'])
 
-            # Validation curve (se esiste)
-            if history['val'][metric]:
-                ax.plot(epochs, history['val'][metric],
-                        label='Validation', marker='s', linewidth=2,
-                        color=self.colors['val'])
+            # Validation curve
+            ax.plot(epochs, history['val'][metric],
+                    label='Validation', marker='s', linewidth=2,
+                    color=self.colors['val'])
 
             ax.set_xlabel('Epoch', fontsize=12)
             ax.set_ylabel(title, fontsize=12)
@@ -360,7 +353,7 @@ class MetricsVisualizer:
 
         save_path = save_dir / filename
         plt.savefig(save_path, dpi=300, bbox_inches='tight')
-        print(f"✓ Confusion matrix salvata in: {save_path}")
+        print(f" Confusion matrix salvata in: {save_path}")
 
         if show:
             plt.show()
@@ -463,9 +456,7 @@ class MetricsVisualizer:
             save_dir: Directory output
             show: Mostra plot interattivi
         """
-        print("\n" + "=" * 70)
-        print("GENERAZIONE GRAFICI")
-        print("=" * 70 + "\n")
+        print("\nGENERAZIONE GRAFICI\n")
 
         save_dir = Path(save_dir)
 
@@ -477,15 +468,15 @@ class MetricsVisualizer:
         targets = np.array(tracker.epoch_targets)
         cm = confusion_matrix(targets, predictions)
 
-        # Non-normalized
+        # Non-normalizzate
         self.plot_confusion_matrix(cm, tracker.class_names, save_dir,
                                    normalize=False, show=show)
 
-        # Normalized
+        # Normalizzate
         self.plot_confusion_matrix(cm, tracker.class_names, save_dir,
                                    normalize=True, show=show)
 
-        # 3. ROC curve (se disponibile)
+        # 3. ROC curve
         if tracker.epoch_probabilities:
             probabilities = np.array(tracker.epoch_probabilities)
             fpr, tpr, _ = roc_curve(targets, probabilities[:, 1])
@@ -507,4 +498,4 @@ class MetricsVisualizer:
                                     save_dir, show)
 
         print("\n✅ Tutti i grafici generati con successo!")
-        print(f"📁 Salvati in: {save_dir.resolve()}\n")
+        print(f" Salvati in: {save_dir.resolve()}\n")

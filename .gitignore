@@ -17,5 +17,5 @@ models/
 
 # Script temporanei
 scripts/check_frame_distribution.py
-scripts/colab_cells
+scripts/colab_cells.py
 test batch.py

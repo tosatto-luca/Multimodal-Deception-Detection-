@@ -1,6 +1,6 @@
 """
-DcDtModel: Modello completo per Deception Detection
-Architettura: ResNet → TCN → Attention → MLP
+DcDtModel: Modello unimodale per Deception Detection
+DcDtModelV2: Modello multimodale per Deception Detection
 """
 
 import torch
@@ -20,7 +20,7 @@ class ResNetFeatureExtractor(nn.Module):
             weights = ResNet34_Weights.DEFAULT if pretrained else None
             self.resnet = resnet34(weights=weights)
             self.feature_dim = 512
-        elif architecture == 'resnet50':
+        elif architecture == 'resnet50': # mai usato
             weights = ResNet50_Weights.DEFAULT if pretrained else None
             self.resnet = resnet50(weights=weights)
             self.feature_dim = 2048
@@ -30,7 +30,7 @@ class ResNetFeatureExtractor(nn.Module):
         # Rimuovi classificatore finale
         self.resnet.fc = nn.Identity()
 
-        # Freeze layers se richiesto
+        # Congela i layers
         if freeze:
             for param in self.resnet.parameters():
                 param.requires_grad = False
@@ -47,7 +47,7 @@ class ResNetFeatureExtractor(nn.Module):
 
 
 class TemporalConvBlock(nn.Module):
-    """Singolo blocco convoluzionale temporale con residual connection."""
+    """Singolo blocco convoluzionale temporale"""
 
     def __init__(self, in_channels, out_channels, kernel_size, dropout=0.3):
         super().__init__()
@@ -65,7 +65,7 @@ class TemporalConvBlock(nn.Module):
         self.bn2 = nn.BatchNorm1d(out_channels)
         self.dropout2 = nn.Dropout(dropout)
 
-        # Residual connection
+        # Connessione residua
         self.downsample = None
         if in_channels != out_channels:
             self.downsample = nn.Conv1d(in_channels, out_channels, 1)
@@ -77,7 +77,7 @@ class TemporalConvBlock(nn.Module):
         Returns:
             out: (batch, channels, seq_len)
         """
-        residual = x # Salva input per skip connection
+        residual = x
 
         out = self.conv1(x)
         out = self.bn1(out)
@@ -87,7 +87,7 @@ class TemporalConvBlock(nn.Module):
         out = self.conv2(out)
         out = self.bn2(out)
 
-        # Residual connection
+        # Connessione residua
         if self.downsample is not None:
             residual = self.downsample(residual) # Adatta dimensioni
 
@@ -107,7 +107,7 @@ class TemporalConvNet(nn.Module):
             input_dim: Dimensione feature input (512 per ResNet34)
             hidden_channels: Lista con numero canali per ogni layer [256, 256, 256]
             kernel_size: Dimensione kernel convoluzionale (3 -> guarda 3 frame alla volta)
-            dropout: Dropout rate (percentuale di neuroni "spenti")
+            dropout: Dropout rate
         """
         super().__init__()
 
@@ -171,9 +171,9 @@ class TemporalAttention(nn.Module):
             mask: (batch, seq_len) - True per frame reali
         Returns:
             context: (batch, feature_dim) - feature aggregate
-            attention_weights: (batch, seq_len) - pesi attention
+            attention_weights: (batch, seq_len) - pesi d'attenzione
         """
-        # Calcola attention scores per ogni frame
+        # Calcola punteggi d'attenzione per ogni frame
         attn_scores = self.attention(x).squeeze(-1)  # (batch, seq_len)
 
         # Maschera frame di padding
@@ -183,7 +183,7 @@ class TemporalAttention(nn.Module):
         # Normalizza con softmax
         attention_weights = F.softmax(attn_scores, dim=1)  # (batch, seq_len)
 
-        # Weighted sum
+        # Somma pesata
         context = torch.bmm(attention_weights.unsqueeze(1), x)  # (batch, 1, feature_dim)
         context = context.squeeze(1)  # (batch, feature_dim)
 
@@ -233,13 +233,13 @@ class MLPClassifier(nn.Module):
 class DcDtModel(nn.Module):
     """
     Modello completo per Deception Detection
-    Pipeline: Video frames → ResNet → TCN → Attention → MLP → Prediction
+    Pipeline: frame video -> ResNet -> TCN -> Attention -> MLP -> Predizioni
     """
 
     def __init__(self, config):
         """
         Args:
-            config: Oggetto Config con tutti i parametri
+            config: config.yaml
         """
         super().__init__()
 
@@ -290,32 +290,33 @@ class DcDtModel(nn.Module):
         """
         batch_size, seq_len, C, H, W = frames.shape
 
-        # 1. Estrai feature con ResNet
-        # Reshape: (batch, seq_len, C, H, W) → (batch*seq_len, C, H, W) = (8, 50, 3, 224, 224) → (400, 3, 224, 224)
+        # 1. Estrae feature con ResNet
+        # (batch, seq_len, C, H, W) -> (batch*seq_len, C, H, W) = (8, 50, 3, 224, 224) -> (400, 3, 224, 224)
         frames_flat = frames.view(batch_size * seq_len, C, H, W)
 
-        # Forward ResNet = (400, 3, 224, 224) → (400, 512) = (batch*seq_len, feature_dim)
+        # Forward ResNet = (400, 3, 224, 224) -> (400, 512) = (batch*seq_len, feature_dim)
         features = self.feature_extractor(frames_flat)
 
-        # Reshape back: (batch*seq_len, feature_dim) → (batch, seq_len, feature_dim) = (400, 512) → (8, 50, 512)
+        # (batch*seq_len, feature_dim) -> (batch, seq_len, feature_dim) = (400, 512) -> (8, 50, 512)
         features = features.view(batch_size, seq_len, -1)
 
-        # 2. Cattura dipendenze temporali con TCN -> (batch, seq_len, tcn_dim) = (8, 50, 512) → (8, 50, 256)
+        # 2. Cattura dipendenze temporali con TCN
+        # (batch, seq_len, feature_dim) -> (batch, seq_len, tcn_dim) = (8, 50, 512) -> (8, 50, 256)
         tcn_out = self.tcn(features, mask)
 
-        # 3. Attention pooling - aggrega frame pesati per importanza
-        # (8, 50, 256) → (8, 256) + (8, 50) = (batch, tcn_dim)
+        # 3. Aggrega frame pesati per importanza con Temporal Attention
+        # (8, 50, 256) -> (8, 256) + (8, 50) = (batch, tcn_dim)
         context, attention_weights = self.attention(tcn_out, mask)
 
-        # 4. Classificazione finale - score per Truth/Deception
-        # (8, 256) → (8, 2) = (batch, num_classes)
+        # 4. Classificazione finale con MLP
+        # (batch, tcn_dim) -> (batch, num_classes) = (8, 256) -> (8, 2)
         logits = self.classifier(context)
 
         return logits, attention_weights
 
     def predict(self, frames, mask=None):
         """
-        Predizione con probabilità.
+        Predizione per probabilità.
 
         Args:
             frames: (batch, seq_len, C, H, W)
@@ -334,25 +335,22 @@ class DcDtModel(nn.Module):
 
 class OpenFaceBranch(nn.Module):
     """
-    Branch dedicato per processare le features OpenFace features
+    Ramo dedicato a processare le feature OpenFace
 
-    Architettura:
-    Input (B, T, 49) → MLP Encoder → TCN → Attention → Context (B, 128)
+    Pipeline: feature Openface -> Encoder MLP -> TCN -> Attention -> Vettore di contesto - Deprecato!
+    Pipeline: feature Openface -> Encoder MLP -> Attention -> Vettore di contesto
     """
 
     def __init__(self, input_dim=49, output_dim=64, dropout=0.4):
         """
         Args:
             input_dim: Dimensione input OpenFace (default 49)
-            output_dim: Dimensione layer output (default 64)
+            output_dim: Dimensione layer output
             dropout: Dropout rate
         """
         super().__init__()
 
-        #if tcn_channels is None:
-        #    tcn_channels = [hidden_dim]
-
-        # 1. MLP Encoder: normalizza e proietta le features OpenFace
+        # 1. MLP Encoder: normalizza e proietta le feature OpenFace
         self.encoder = nn.Sequential(
             nn.Linear(input_dim, output_dim),
             nn.LayerNorm(output_dim),
@@ -360,33 +358,33 @@ class OpenFaceBranch(nn.Module):
             nn.Dropout(dropout)
         )
 
-        # 3. Attention: aggrega frame temporali
+        # 2. Attention: aggrega frame temporali
         self.attention = TemporalAttention(
             input_dim=output_dim,
-            hidden_dim=32 # ridotto da 64
+            hidden_dim=32
         )
 
         self.output_dim = output_dim
 
     def forward(self, openface_features, mask=None):
         """
-        Forward pass del branch OpenFace
+        Forward pass del ramo OpenFace
 
         Args:
             openface_features: (batch, seq_len, input_dim)
             mask: (batch, seq_len) - True per frame reali
 
         Returns:
-            context: (batch, output_dim) - Context vector aggregato
+            context: (batch, output_dim) - Vettore di contesto aggregato
             attention_weights: (batch, seq_len) - Pesi attention
         """
-        # 1. Encode features con MLP: (B, T, 49) → (B, T, hidden_dim)
+        # 1. Codifica le feature con MLP: (B, T, 49) -> (B, T, hidden_dim)
         x = self.encoder(openface_features)
 
-        # 2. Modeling temporale con TCN: (B, T, hidden_dim) → (B, T, output_dim)
+        # 2. Modeling temporale con TCN: (B, T, hidden_dim) -> (B, T, output_dim)
         # x = self.tcn(x, mask)
 
-        # 3. Aggrega con Attention: (B, T, output_dim) → (B, output_dim)
+        # 3. Aggrega con Attention: (B, T, output_dim) -> (B, output_dim)
         context, attention_weights = self.attention(x, mask)
 
         return context, attention_weights
@@ -397,10 +395,10 @@ class DcDtModelV2(nn.Module):
     Modello Multimodale con Late Fusion
 
     Combina due modalità:
-    1. VIDEO: Frames → ResNet → TCN → Attention → (B, 256)
-    2. OPENFACE: AUs/Gaze/Pose → MLP → TCN → Attention → (B, 128)
+    1. VIDEO: Frame -> ResNet -> TCN -> Attention -> (B, 256)
+    2. OPENFACE: AUs/Gaze/Pose -> MLP -> Attention -> (B, 128)
 
-    Late Fusion: Concatena i context vectors → MLP → Prediction
+    Late Fusion: Concatena i due vettori di contesto -> MLP -> Predizione
     """
 
     def __init__(self, config):
@@ -412,7 +410,7 @@ class DcDtModelV2(nn.Module):
 
         self.config = config
 
-        # Branch video
+        # Ramo video
         self.video_feature_extractor = ResNetFeatureExtractor(
             architecture=config.get('model.resnet.architecture'),
             pretrained=config.get('model.resnet.pretrained'),
@@ -433,7 +431,7 @@ class DcDtModelV2(nn.Module):
             hidden_dim=config.get('model.attention.hidden_dim')
         )
 
-        # Branch Openface
+        # Ramo Openface
         openface_config = config.get('model.openface', {})
         openface_input_dim = openface_config.get('input_dim', 49)
         openface_output_dim = openface_config.get('output_dim', 64)
@@ -456,31 +454,27 @@ class DcDtModelV2(nn.Module):
             dropout=config.get('model.classifier.dropout', 0.4)
         )
 
-        print(f"\n{'=' * 80}")
-        print("LATE FUSION MODEL")
-        print(f"{'=' * 80}")
-        print(f"Video context dim:    {video_tcn_output_dim}")
-        print(f"OpenFace context dim: {self.openface_branch.output_dim}")
-        print(f"Fused dim:            {fusion_input_dim}")
-        print(f"{'=' * 80}\n")
+        print("\nMODELLO MULTIMODALE\n")
+        print(f"Dimensione del vettore di contesto del ramo Video:    {video_tcn_output_dim}")
+        print(f"Dimensione del vettore di contesto del ramo OpenFace: {self.openface_branch.output_dim}")
+        print(f"Dimensione fusa:            {fusion_input_dim}\n")
 
     def forward(self, frames, mask=None, openface_features=None):
         """
         Forward pass multimodale
 
         Args:
-            frames: (batch, seq_len, C, H, W) - Video frames
+            frames: (batch, seq_len, C, H, W) - Frame video
             mask: (batch, seq_len) - Mask per padding
-            openface_features: (batch, seq_len, 49) - OpenFace features (opzionale)
+            openface_features: (batch, seq_len, 49) - feature OpenFace
 
         Returns:
             logits: (batch, num_classes) - Predizioni
-            attention_dict: dict con attention weights da entrambi i branch
+            attention_dict: dict con pesi d'attenzione da entrambi i rami
         """
         batch_size, seq_len, C, H, W = frames.shape
 
-        # Branch video
-
+        # Ramo video
         # 1. Estrae feature visive con ResNet
         frames_flat = frames.view(batch_size * seq_len, C, H, W)
         video_features = self.video_feature_extractor(frames_flat)
@@ -492,18 +486,18 @@ class DcDtModelV2(nn.Module):
         # 3. Aggrega con Attention
         video_context, video_attention = self.video_attention(video_tcn_out, mask)
 
-        # Branch Openface
+        # Ramo Openface
         if openface_features is not None:
             device = next(self.parameters()).device
             if openface_features.device != device:
                 openface_features = openface_features.to(device)
-            # Processa features OpenFace
+            # Processa feature OpenFace
             openface_context, openface_attention = self.openface_branch(
                 openface_features, mask
             )
         else:
-            # Fallback: se OpenFace manca, usa zeros
-            # (permette di gestire clip senza OpenFace features)
+            # Fallback: se OpenFace manca, usa zeri
+            # per gestire eventuali clip senza feature OpenFace
             openface_context = torch.zeros(
                 batch_size,
                 self.openface_branch.output_dim,
@@ -512,14 +506,13 @@ class DcDtModelV2(nn.Module):
             openface_attention = torch.zeros(batch_size, seq_len, device=frames.device)
 
         # LATE FUSION
-
-        # Concatena context vectors: (B, 256) + (B, 128) → (B, 384)
+        # Concatena vettori di contesto: (B, 256) + (B, 64) -> (B, 320)
         fused_context = torch.cat([video_context, openface_context], dim=1)
 
         # Classificazione finale
         logits = self.fusion_classifier(fused_context)
 
-        # Ritorna attention weights per entrambi i branch (utile per analisi)
+        # Ritorna pesi d'attenzione per entrambi i rami
         attention_dict = {
             'video': video_attention,
             'openface': openface_attention
@@ -529,7 +522,7 @@ class DcDtModelV2(nn.Module):
 
     def predict(self, frames, mask=None, openface_features=None):
         """
-        Predizione con probabilità
+        Predizione per probabilità
 
         Args:
             frames: (batch, seq_len, C, H, W)
@@ -549,7 +542,7 @@ class DcDtModelV2(nn.Module):
 
 def build_model(config):
     """
-    Factory function per costruire il modello
+    Funzione factory per costruire il modello
 
     Args:
         config: config.yaml
@@ -577,14 +570,10 @@ def build_model(config):
     total_params = sum(p.numel() for p in model.parameters())
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
-    print(f"\n{'=' * 80}")
-    print("MODELLO COSTRUITO")
-    print(f"{'=' * 80}")
+    print("\nMODELLO COSTRUITO\n")
     print(f"Tipo: {model_type.upper()}")
-    print(f"Architettura: {config.get('model.resnet.architecture')} → TCN → Attention → MLP")
     print(f"Parametri totali: {total_params:,}")
-    print(f"Parametri trainable: {trainable_params:,}")
-    print(f"Device: {device}")
-    print(f"{'=' * 80}\n")
+    print(f"Parametri addestrabili: {trainable_params:,}")
+    print(f"Dispositivo: {device}\n")
 
     return model, device

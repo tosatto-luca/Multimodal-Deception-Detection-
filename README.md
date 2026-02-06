@@ -1,28 +1,29 @@
 Struttura del progetto:
 - configs:
-  - file YAML
+  - config.yaml -> file YAML con i parametri per il modello multimodale
+  - config_uni.yaml -> file YAML con i parametri per il modello unimodale
 - src 
-  - __init__.py
-  - config_loader.py -> carica il config.yaml e le caratteristiche al suo interno
+  - config_loader.py -> carica il config.yaml e i parametri al suo interno
   - dataset.py -> crea e carica il dataset per il modello
   - metrics.py -> crea le metriche, ne gestisce l'accumulo durante il training e la visualizzazione. Inoltre genera i grafici dopo il test
   - model.py -> costruisce il modello
   - train.py -> addestra il modello
+  - evaluate.py -> testa il modello addestrato
 - scripts -> script vari di utility
-  - check_frame_distribution.py -> analizza e plotta la distribuzione dei frame nelle clip di DOLOS
+  - check_frame_distribution.py -> analizza e plotta la distribuzione dei frame nelle clip di DOLOS scaricate
   - frame_extractor.py -> estrae i frame con ritaglio del volto dalle clip tramite Haar
-  - Yt_videoDownloader.py -> scarica da Youtube i video del dataset Dolos, partizionandoli in clip secondo le info trovate in dolos_timestamps.csv
+  - openface_extractor -> estrae le feature openface sotto forma di CSV e le salva in data/openface2
 - data
-  - raw_clips -> clips scaricate da Yt_videoDownloader.py
+  - raw_clips -> clip scaricate da Youtube
   - metadata -> .csv e .txt con il mapping dei soggetti e dei video 
   - splits -> .csv per gli split del dataset
-  - openface -> un .csv per ciascuna clip con AUs, pose, gaze e landmarks
+  - openface -> un .csv per ciascuna clip con AUs, pose, gaze e landmarks - estratte da frame
+  - openface2 -> un .csv per ciascuna clip con AUs, pose, gaze e landmarks - estratte da video
   - frames -> una cartella per ciascuna clip con dentro i frame della clip
 - results 
   - test_results -> contiene una cartella per ciascuna run con dentro i risultati del test
   - una cartella per ciascuna run con i risultati del training
 - models 
   - checkpoints -> cartella dove vengono salvati i modelli per ciascuna run
-- logs -> contiene i file di log 
-  - tensorboard -> contiene i tensorboard
 - main.py -> entry point del progetto. Gestisce Preprocess, Training e Test
+- openface_loader.py -> carica le feature openface dai csv presenti in data/openface2

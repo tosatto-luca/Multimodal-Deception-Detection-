@@ -24,7 +24,7 @@ class Config:
         self._validate()
         self._setup_reproducibility()
 
-        print(f"✓ Config caricato: {self.config_path}")
+        print(f" Config caricato: {self.config_path}")
 
     def _validate(self):
         """Verifica la presenza delle sezioni essenziali"""
@@ -56,8 +56,7 @@ class Config:
 
     def get(self, key: str, default=None) -> Any:
         """
-        Permette l'accesso alle informazioni presenti nello YAML, con possibilità di
-        utilizzare la notazione dot: config.get('paths.video_dir')
+        Permette l'accesso alle informazioni presenti nello YAML con l'utilizzo della notazione puntata: config.get('paths.video_dir')
         """
         keys = key.split('.')
         value = self._config

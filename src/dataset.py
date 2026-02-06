@@ -14,11 +14,8 @@ from openface_loader import OpenFaceLoader
 
 class DOLOSDataset(Dataset):
     """
-    Dataset DOLOS con annotazioni MUMIN.
-    Supporta 2 tipi di split e un numero variabile di frame:
-    - Sampling dinamico nel __getitem__
-    - Gestisce clip da 10 a 6000+ frames
-    - Sampling intelligente per mantenere informazione temporale
+    Dataset DOLOS
+    Supporta split con fold dolos e un numero variabile di frame.
     """
 
     def __init__(self, root_dir, annotation_file, transform=None, max_frames=50,
@@ -26,10 +23,10 @@ class DOLOSDataset(Dataset):
         """
         Args:
             root_dir: Cartella dove sono contenuti i frame estratti dalle clip
-            annotation_file: percorso dell'Excel che contiene le annotazioni MUMIN
+            annotation_file: percorso dell'Excel che contiene le annotazioni MUMIN - usato per caricare nome ed etichetta della clip
             transform: funzione transform
             max_frames: Numero massimo di frame da caricare per ciascuna clip
-            clip_filter: Insieme delle clip da includere (per splits)
+            clip_filter: Insieme delle clip da includere
             use_openface: se True carica anche le feature Openface
             openface_csv_dir: Cartella dove sono contenuti i csv con le feature Openface
             verbose: per gestire i print
@@ -52,7 +49,7 @@ class DOLOSDataset(Dataset):
                 normalize=True
             )
 
-        # Carica annotazioni Mumin
+        # Carica annotazioni
         self.annotations = self._load_annotations(annotation_file, verbose=verbose)
 
         # Trova clip con frame
@@ -91,8 +88,7 @@ class DOLOSDataset(Dataset):
             # Statistiche label
             truth_count = sum(1 for s in self.samples if s['label'] == 0)
             lie_count = sum(1 for s in self.samples if s['label'] == 1)
-            print(f"Label distribution - Truth: {truth_count}, Deception: {lie_count}")
-            print(f"\n")
+            print(f"Label distribution - Truth: {truth_count}, Deception: {lie_count}\n")
 
     def _load_annotations(self, annotation_file, verbose=True):
         """Carica informazioni da Excel"""
@@ -141,16 +137,15 @@ class DOLOSDataset(Dataset):
         total_frames = len(frame_files)
 
         if total_frames <= max_frames:
-            # Clip corta → usa tutti i frame
+            # usa tutti i frame
             return frame_files
 
-        # Clip lunga → campiona
         # Sampling uniforme: distribuisci frame equamente su tutta la clip
         indices = np.linspace(0, total_frames - 1, max_frames, dtype=int)
         return [frame_files[i] for i in indices]
 
     def get_default_transform(self):
-        """Trasformazioni standard per ResNet."""
+        """Trasformazioni standard per ResNet"""
         return transforms.Compose([
             transforms.ToPILImage(),
             transforms.ToTensor(),
@@ -218,7 +213,10 @@ class DOLOSDataset(Dataset):
 
     def _align_openface_to_frames(self, openface_features, num_frames):
         """
-        Allinea numero frame OpenFace con numero frame video
+        Allinea numero frame OpenFace con numero frame video - pensata inizialmente per le feature estratte dai frame e per un possibile passaggio
+        a early o intermediate fusion. Quando sono passato a feature da video ho dimenticato di levarla.
+        Quindi le feature da video erano processate a 25 fps ma qui venivamo campionate a 5 fps.
+        Allineamento non necessario visto l'utilizzo di Late Fusion
 
         Args:
             openface_features: (T_of, feature_dim) tensor
@@ -230,17 +228,16 @@ class DOLOSDataset(Dataset):
         T_of = openface_features.shape[0]
 
         if T_of == num_frames:
-            # Già allineato
             return openface_features
 
         elif T_of < num_frames:
-            # OpenFace ha meno frame → padding con zeros
+            # OpenFace ha meno frame, padding con zero
             pad_size = num_frames - T_of
             padding = torch.zeros(pad_size, openface_features.shape[1])
             return torch.cat([openface_features, padding], dim=0)
 
         else:
-            # OpenFace ha più frame → sampling uniforme
+            # OpenFace ha più frame, sampling uniforme
             indices = torch.linspace(0, T_of - 1, num_frames).long()
             return openface_features[indices]
 
@@ -263,13 +260,13 @@ def collate_fn_with_padding(batch):
     genders = [item['gender'] for item in batch]
     openface_list = [item.get('openface_features', None) for item in batch]
 
-    # Trova la lunghezza massima -> questa diventa la dimensione temporale del batch padded
-    # Tutte le clip più corte verranno "allungate" a max_len
+    # Trova la lunghezza massima che diventa la dimensione temporale del batch padded
+    # Tutte le clip più corte vengono allungate a max_len
     max_len = max(lengths)
     batch_size = len(frames_list)
     C, H, W = frames_list[0].shape[1:]
 
-    # Alloca tensor pieno di ZERI
+    # Alloca tensor pieno di zeri
     padded_frames = torch.zeros(batch_size, max_len, C, H, W)
     # Alloca mask pieno di False
     mask = torch.zeros(batch_size, max_len, dtype=torch.bool)
@@ -284,7 +281,7 @@ def collate_fn_with_padding(batch):
     for i, (frames, length) in enumerate(zip(frames_list, lengths)):
         # Copia i frame della clip, il resto lascia zeri
         padded_frames[i, :length] = frames
-        # Segna nella mask quali posizioni hanno dati reali (se False -> padding)
+        # Segna nella mask quali posizioni hanno dati reali (False indica che è padding)
         mask[i, :length] = True
 
         # Copia le features OpenFace se presenti
@@ -318,10 +315,10 @@ def load_dolos_fold(fold_path):
 
 def create_dolos_fold_split(frames_dir, annotation_file,
                             train_fold_path, test_fold_path,
-                            val_ratio=0.2, seed=42, max_frames=50,
+                            val_ratio=0.15, seed=42, max_frames=50,
                             use_openface=False, openface_csv_dir=None):
     """
-    Usa i fold DOLOS ufficiali
+    Usa il fold DOLOS segnalato nel config
 
     Split del train fold tra train e val randomicamente
 
@@ -341,9 +338,7 @@ def create_dolos_fold_split(frames_dir, annotation_file,
     """
     np.random.seed(seed)
 
-    print("\n" + "=" * 70)
-    print("📁 Utilizzo i fold ufficiali DOLOS")
-    print("=" * 70)
+    print("\nUtilizzo i fold ufficiali DOLOS\n")
 
     # Carica fold DOLOS
     train_clips = load_dolos_fold(train_fold_path)
@@ -373,7 +368,7 @@ def create_dolos_fold_split(frames_dir, annotation_file,
     print(f"  Train: {len(train_clips_available)}/{len(train_clips)}")
     print(f"  Test:  {len(test_clips_available)}/{len(test_clips)}")
 
-    # Split train → train/val
+    # Split train in train/val
     n_train = len(train_clips_available)
     n_val = int(n_train * val_ratio)
 
@@ -420,7 +415,6 @@ def create_dolos_fold_split(frames_dir, annotation_file,
         verbose=True
     )
 
-    print(f"\n✅ Creati Dataset con split DOLOS!")
-    print("=" * 80 + "\n")
+    print(f"\n✅ Creati Dataset con split dei fold DOLOS\n")
 
     return train_dataset, val_dataset, test_dataset

@@ -8,14 +8,14 @@ paths:
   # INPUT: Frame estratti dalle clip con volti ritagliati
   frames_dir: "data/frames"
 
-  # INPUT: File Excel con le annotazioni MUMIN
+  # INPUT: Cartella con i csv delle feature estratte con Openface per ciascuna clip
+  openface_csv_dir: "data/openface2"
+
+  # INPUT: File Excel con le annotazioni MUMIN - usato per caricare nome ed etichetta della clip
   train_annotations: "data/metadata/train_dolos.xlsx"
 
   # OUTPUT: Dove salvare i checkpoint del modello durante training
   models_dir: "models/checkpoints"
-
-  # OUTPUT: Log per TensorBoard e file di log testuale
-  logs_dir: "logs"
 
   # OUTPUT: Risultati finali (metriche, confusion matrix, predizioni)
   results_dir: "results"
@@ -32,7 +32,7 @@ preprocessing:
   img_size: [224, 224]
 
   # MAX_FRAMES: Limite massimo frame per clip (per evitare clip troppo lunghe)
-  max_frames: null # nessun limite (usa tutti i frame)
+  max_frames: null # nessun limite - usa tutti i frame
 
   # FACE DETECTION: Configurazione rilevamento volti
   face_detection:
@@ -55,24 +55,20 @@ preprocessing:
     # Dove eseguire face detection (haar è sempre CPU)
     device: "cpu"
 
-
 # DATASET
 # Configurazione caricamento dati per training
 dataset:
-  train_ratio: 0.7
+  # Percentuale di valori del training set da usare per il val set
   val_ratio: 0.15
-  test_ratio: 0.15
 
   # SEED: Per riproducibilità
   seed: 42
 
-  # BEHAVIORAL FEATURES: Feature MUMIN (colonne CSV come "Smile", "Gaze", ecc.)
-  # - false: Usa solo video (ResNet)
-  # - true: Carica anche feature MUMIN dall'excel (per fusion futura con OpenFace)
-  use_behavioral_features: false
-
   # Split type
   fold_idx: 1  # Per fold dolos (1, 2, o 3)
+
+  # Se True viene implementato il modello multimodale
+  use_openface: True
 
   # DATA AUGMENTATION
   augmentation:
@@ -94,13 +90,14 @@ dataset:
 # MODEL
 # Architettura del modello
 model:
-  name: "DcDt_model_0"
-  type: "video_only"
+  name: "DcDt_model_1"
+
+  # Indica se il modello da addestrare è video-only o multimodale
+  type: multimodal
 
   # RESNET: Feature extractor
   resnet:
     # - 'resnet34': 512 features
-    # - 'resnet50': 2048 features
     architecture: "resnet34"
 
     # PRETRAINED: Usa pesi pre-allenati su ImageNet
@@ -110,7 +107,7 @@ model:
 
     # FREEZE_LAYERS:
     # - true: ResNet usato solo come feature extractor
-    # - false: Fine-tuning (aggiorna anche ResNet)
+    # - false: Fine-tuning
     freeze_layers: true
 
     # UNFREEZE_FROM: Se freeze_layers=false, da quale layer fare fine-tuning
@@ -120,45 +117,53 @@ model:
 
   # TCN: Temporal Convolutional Network per catturare dinamiche temporali
   tcn:
-    # NUM_LAYERS: Profondità della TCN -> più layers indicano che la tcn cattura dipendenze temporali più lunghe
+    # NUM_LAYERS: Profondità della TCN
     num_layers: 3
 
-    # KERNEL_SIZE: Finestra temporale che ogni layer analizza, ovvero numero di frame "guardati" insieme. Più il numero è alto e più è ampio il campo recettivo
+    # KERNEL_SIZE: Finestra temporale che ogni layer analizza. Più il numero è alto e più è ampio il campo recettivo
     kernel_size: 3
 
-    # DROPOUT: Probabilità di "spegnere" neuroni (previene overfitting)
-    # - 0.2 = 20% neuroni spenti casualmente durante training
-    dropout: 0.2
+    # DROPOUT: Probabilità di spegnere neuroni (previene overfitting)
+    # - 0.3 = 30% neuroni spenti casualmente durante training
+    dropout: 0.3
 
     # HIDDEN_CHANNELS: Numero di canali (feature) per ogni layer
     # - [256, 256, 256]: 3 layer con 256 canali ciascuno
     hidden_channels: [256, 256, 256]
 
+  # Configurazione branch OpenFace
+  openface:
+    input_dim: 49  # 17 AU intensity + 18 AU presence + 8 gaze + 6 pose
+
+    output_dim: 64
+
+    dropout: 0.4
+
+  # Configurazione Fusion Layer
+  fusion:
+    #hidden_dims: [256, 128] # MLP dopo concatenazione (384 -> 256 -> 128 -> 2)
+    hidden_dims: [192, 96] # ridotto perchè fusion_dim nuova = 256+64 = 320
+
+    dropout: 0.4
+
   # ATTENTION: Attention pooling per valutare il "peso" dei frame
   attention:
     # - 'temporal': Attention sui frame
-    # - 'self-attention': Self-attention completa
     type: "temporal"
 
     # HIDDEN_DIM: Dimensione layer interno attention
     hidden_dim: 128
 
-    # NUM_HEADS: Per multi-head attention (se self-attention)
-    # - 1: Single-head
-    # - 4-8: Multi-head
-    num_heads: 1
-
   # CLASSIFIER: MLP per predizione finale
   classifier:
-    # - [64]: Un layer da 64 neuroni
-     # - [128, 64]: Un layer da [128, 64] neuroni
+    # - [128, 64]: Un layer da [128, 64] neuroni
     hidden_dims: [128, 64]
 
     # DROPOUT:
-    dropout: 0.3
+    dropout: 0.4
 
     # NUM_CLASSES: Numero di classi da predire
-    # - 2: Truth (0) vs Deception (1) → BINARIA
+    # - 2: Truth (0) vs Deception (1)
     num_classes: 2
 
 
@@ -173,13 +178,13 @@ training:
   # NUM_EPOCHS
   num_epochs: 20
 
-  # LEARNING_RATE: Quanto "velocemente" il modello impara
+  # LEARNING_RATE:
   # - 0.001: Standard per Adam e AdamW
   learning_rate: 0.001
 
-  # WEIGHT_DECAY: Regolarizzazione L2 (previene overfitting)
+  # WEIGHT_DECAY: Regolarizzazione
   # - 0.01: Valore tipico per adamw
-  weight_decay: 0.01
+  weight_decay: 0.05
 
   # OPTIMIZER: Algoritmo di ottimizzazione
   # - 'adam': Il migliore per la maggior parte dei casi
@@ -189,10 +194,10 @@ training:
   # SCHEDULER: Come ridurre learning rate nel tempo
   scheduler:
     # - 'step': Riduci ogni N epoch
-    # - 'cosine': Riduzione smooth (coseno)
+    # - 'cosine': Riduzione coseno
     # - 'plateau': Riduci quando validation non migliora
     # - null: Nessuno scheduler (LR fisso)
-    type: "cosine"
+    type: "plateau"
 
     # STEP_SIZE: Ogni quante epoch ridurre LR (solo per 'step')
     step_size: 10
@@ -202,7 +207,10 @@ training:
     gamma: 0.5
 
     # PATIENCE: Epoch di attesa prima di ridurre (solo per 'plateau')
-    patience: 5
+    patience: 3
+
+    # MIN_LR: lr minimo sotto cui non scendere (per plateau)
+    min_lr: 0.0001
 
     # T_max: num epochs
     T_max: 20
@@ -211,24 +219,22 @@ training:
   loss:
     type: "cross_entropy"  # Standard per classificazione binaria
 
-    # CLASS_WEIGHTS: Pesi per bilanciare classi sbilanciate
-    # - null: Pesi automatici (calcola da dataset)
-    # - [1.0, 1.5]: Penalizza di più errori sulla classe 1 (deception)
+    # CLASS_WEIGHTS:
+    # - null: Pesi automatici o non presenti
     class_weights: null
 
-  # EARLY STOPPING: Ferma training se non migliora - evita overfitting e risparmia tempo
+  # EARLY STOPPING: Ferma training se non migliora
   early_stopping:
-    enabled: true  # Attiva/disattiva
+    enabled: true
 
     # PATIENCE: Quante epoch aspettare senza miglioramento prima di fermare
-    patience: 8
+    patience: 12
 
     # MIN_DELTA: Miglioramento minimo considerato "vero miglioramento"
     # - 0.001: Deve migliorare di almeno 0.1% per contare
     min_delta: 0.001
 
   # GRADIENT_CLIP: Limita grandezza gradienti (previene esplosioni)
-  # - null: Disabilita
   gradient_clip: 1.0
 
   # DEVICE: Dove eseguire il training
@@ -240,7 +246,7 @@ training:
   # - 0: Disabilita parallelismo
   num_workers: 2
 
-  # PIN_MEMORY: Ottimizzazione per trasferimento CPU→GPU
+  # PIN_MEMORY: Ottimizzazione per trasferimento CPU -> GPU
   # - true: Più veloce se si usa GPU
   # - false: Se si usa CPU o per problemi memoria
   pin_memory: true
@@ -253,8 +259,8 @@ validation:
 
   # METRICS: Metriche da calcolare su validation set
   # - accuracy: % predizioni corrette
-  # - precision: Delle predizioni "lie", quante erano vere lie?
-  # - recall: Delle vere lie, quante ne ho predette correttamente?
+  # - precision: Delle predizioni "lie", quante erano vere lie
+  # - recall: Delle vere lie, quante ne ho predette correttamente
   # - f1: Media armonica precision/recall
   # - auc_roc: Area sotto curva ROC - capacità di distinguere "truth" da "lie"
   # - confusion_matrix
@@ -295,28 +301,6 @@ testing:
   # SAVE_MISCLASSIFIED: Salva esempi classificati male per capire dove sbaglia il modello
   save_misclassified: true
 
-
-# -------------------- LOGGING --------------------
-logging:
-  # WANDB: Weights & Biases (servizio online per il tracking dgeli esperimenti)
-  wandb:
-    enabled: false  # Non ancora attivato account wandb
-    project: "deception-detection"
-    entity: null  # Username wandb
-    name: "DcDt_model_0_run_1"
-
-  # TENSORBOARD: Visualizzazione locale
-  tensorboard:
-    enabled: true  # visualizza con: tensorboard --logdir logs/tensorboard
-    log_dir: "logs/tensorboard"
-
-  # CONSOLE: Output su terminale
-  print_every: 10  # Stampa loss ogni 10 batch
-
-  # LOG FILE: File testuale con tutto l'output
-  log_file: "logs/training.log"
-
-
 # REPRODUCIBILITY
 reproducibility:
   # SEED: per riproducibilità
@@ -332,24 +316,3 @@ reproducibility:
   # - false: Deterministico
   # NOTA: Se deterministic=true, questo viene ignorato
   benchmark: true
-
-
-# -------------------- EXPERIMENTAL --------------------
-# Feature da aggiungere in futuro
-experimental:
-  # OPENFACE: Feature aggiuntive (AUs, gaze, pose)
-  openface:
-    enabled: false  # true quando verrà implementato OpenFace
-    features: ["AUs", "gaze", "pose"]
-    fusion_method: "concat"  # Come combinare con feature video - o 'attention'
-
-  # CLASS_BALANCING: Gestione classi sbilanciate
-  class_balancing:
-    # - 'oversample': Duplica campioni classe minoritaria
-    # - 'undersample': Rimuovi campioni classe maggioritaria
-    # - 'weighted_loss': Usa class_weights in loss
-    # - null: Nessun bilanciamento
-    method: null
-
-  # MIXED_PRECISION: Training in precisione mista (FP16)
-  mixed_precision: false

@@ -15,15 +15,7 @@ from src.metrics import MetricsTracker, MetricsVisualizer
 
 
 class Evaluator:
-    """
-    Evaluator per test finale del modello
-
-    Gestisce:
-    - Inference su test set
-    - Calcolo metriche dettagliate
-    - Salvataggio predictions, attention weights, analisi errori
-    - Generazione grafici
-    """
+    """ Evaluator per test finale del modello """
 
     def __init__(self, model, config, test_loader, device=None, save_results=True):
         """
@@ -33,7 +25,7 @@ class Evaluator:
             test_loader: DataLoader test set
             device: device
             save_results: Se True, salva tutti i file (CSV, JSON, plot)
-                         Se False, ritorna solo metriche (per demo mode)
+                         Se False, ritorna solo metriche (per modalità demo)
         """
         self.model = model
         self.config = config
@@ -53,7 +45,6 @@ class Evaluator:
         # Visualizer
         self.visualizer = MetricsVisualizer()
 
-        # Results directory (se save_results=True)
         if save_results:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             results_dir = Path(config.get('paths.results_dir'))
@@ -71,14 +62,12 @@ class Evaluator:
         Returns:
             dict: Metriche test complete
         """
-        print("\n" + "=" * 80)
-        print("ESECUZIONE TEST")
-        print("=" * 80)
-        print(f"Samples di test: {len(self.test_loader.dataset)}")
-        print(f"Multimodal: {self.is_multimodal}")
+        print("\nESECUZIONE TEST\n")
+        print(f"Campioni di test: {len(self.test_loader.dataset)}")
+        print(f"Multimodale: {self.is_multimodal}")
         if self.save_results:
             print(f"Cartella di output: {self.results_subdir}")
-        print("=" * 80 + "\n")
+        print("\n")
 
         self.model.eval()
         self.metrics_tracker.reset_epoch()
@@ -117,11 +106,11 @@ class Evaluator:
                     else:
                         logits, attention_weights = self.model(frames, mask)
 
-                # Predictions
+                # Predizioni
                 predictions = torch.argmax(logits, dim=1)
                 probabilities = torch.softmax(logits, dim=1)
 
-                # Update metrics
+                # Aggiorna metriche
                 self.metrics_tracker.update(
                     predictions=predictions,
                     targets=labels,
@@ -129,7 +118,7 @@ class Evaluator:
                     probabilities=probabilities
                 )
 
-                # Salva predictions dettagliate per ogni clip
+                # Salva predizioni dettagliate per ogni clip
                 for i in range(len(predictions)):
                     pred_dict = {
                         'clip_name': metadata['clip_names'][i],
@@ -173,7 +162,7 @@ class Evaluator:
         # Calcola metriche finali
         test_metrics = self.metrics_tracker.compute_epoch_metrics('test')
 
-        # Analisi dettagliata predictions
+        # Analisi dettagliata predizioni
         analysis_results = self._analyze_predictions(predictions_list)
 
         # Stampa risultati
@@ -183,7 +172,6 @@ class Evaluator:
         if self.save_results:
             self._save_all_results(
                 test_metrics,
-                predictions_list,
                 attention_data,
                 analysis_results
             )
@@ -192,10 +180,10 @@ class Evaluator:
 
     def _analyze_predictions(self, predictions_list):
         """
-        Analizza le predictions per generare statistiche dettagliate
+        Analizza le predizioni per generare statistiche dettagliate
 
         Args:
-            predictions_list: Lista dict con predictions per ogni clip
+            predictions_list: Lista dict con predizioni per ogni clip
 
         Returns:
             dict: error_analysis, confidence_analysis, dataframes
@@ -224,7 +212,7 @@ class Evaluator:
         correct_preds = df_predictions[df_predictions['correct'] == True]
         incorrect_preds = df_predictions[df_predictions['correct'] == False]
 
-        # Confidence per predictions corrette
+        # Confidence per predizioni corrette
         correct_confidences = []
         for _, row in correct_preds.iterrows():
             if row['predicted_label'] == 'Truth':
@@ -232,7 +220,7 @@ class Evaluator:
             else:
                 correct_confidences.append(row['confidence_deception'])
 
-        # Confidence per predictions sbagliate
+        # Confidence per predizioni sbagliate
         incorrect_confidences = []
         for _, row in incorrect_preds.iterrows():
             if row['predicted_label'] == 'Truth':
@@ -258,9 +246,7 @@ class Evaluator:
 
     def _print_results(self, test_metrics):
         """Stampa risultati test a schermo"""
-        print("\n" + "=" * 80)
-        print("RISULTATI DEL SET DI TEST - PERFORMANCE FINALE")
-        print("=" * 80)
+        print("\nRISULTATI DEL SET DI TEST - PERFORMANCE FINALE\n")
         print(f"Accuracy:  {test_metrics['accuracy']:.4f}")
         print(f"Precision: {test_metrics['precision']:.4f}")
         print(f"Recall:    {test_metrics['recall']:.4f}")
@@ -269,15 +255,14 @@ class Evaluator:
         if 'roc_auc' in test_metrics:
             print(f"ROC-AUC:   {test_metrics['roc_auc']:.4f}")
 
-        print("=" * 80)
+        print("\n")
 
-    def _save_all_results(self, test_metrics, predictions_list, attention_data, analysis_results):
+    def _save_all_results(self, test_metrics, attention_data, analysis_results):
         """
         Salva tutti i risultati: CSV, JSON, grafici
 
         Args:
             test_metrics: Dict metriche test
-            predictions_list: Lista predictions per clip
             attention_data: Lista attention weights
             analysis_results: Dict con analisi dettagliate
         """
@@ -285,23 +270,23 @@ class Evaluator:
         print("Salvataggio risultati di test")
         print("=" * 80 + "\n")
 
-        # 1. CSV predictions dettagliate
+        # 1. CSV predizioni dettagliate
         df_predictions = analysis_results['df_predictions']
         df_predictions.to_csv(self.results_subdir / 'predictions_detailed.csv', index=False)
-        print(f"✅ Predictions salvate: predictions_detailed.csv")
+        print(f"✅ Predizioni salvate: predictions_detailed.csv")
 
-        # 2. CSV misclassified
+        # 2. CSV misclassificate
         misclassified = analysis_results['misclassified']
         misclassified.to_csv(self.results_subdir / 'misclassified.csv', index=False)
-        print(f"✅ Misclassified salvate: misclassified.csv ({len(misclassified)} clip)")
+        print(f"✅ Misclassificate salvate: misclassified.csv ({len(misclassified)} clip)")
 
         # 3. JSON attention weights
         with open(self.results_subdir / 'attention_weights_sample.json', 'w') as f:
             json.dump(attention_data, f, indent=2)
-        print(f"✅ Attention weights salvate: attention_weights_sample.json ({len(attention_data)} clip)")
+        print(f"✅ Attention weights salvati: attention_weights_sample.json ({len(attention_data)} clip)")
 
         # 4. JSON risultati completi
-        test_metrics_json = self._convert_to_json_serializable(test_metrics)
+        test_metrics_json = self._convert_to_json(test_metrics)
 
         test_results = {
             'test_metrics': test_metrics_json,
@@ -321,13 +306,13 @@ class Evaluator:
 
         with open(self.results_subdir / 'test_results.json', 'w') as f:
             json.dump(test_results, f, indent=2)
-        print(f"✅ Test results salvati: test_results.json")
+        print(f"✅ Risultati di test salvati: test_results.json")
 
         # 5. Classification report
         self.metrics_tracker.generate_classification_report(self.results_subdir)
 
         # 6. Grafici
-        print("\nGenerazione grafici...")
+        print("\nGenerazione grafici")
 
         # Confusion matrix
         self.visualizer.plot_confusion_matrix(
@@ -363,39 +348,35 @@ class Evaluator:
             show=False
         )
 
-        print(f"✅ Grafici salvati in: {self.results_subdir}")
+        print(f"✅ Grafici salvati in: {self.results_subdir}\n")
 
-        print("\n" + "=" * 80)
-        print("✅ TUTTI I RISULTATI SALVATI!")
-        print("=" * 80)
+        print("✅ TUTTI I RISULTATI SALVATI\n")
         print(f"Test F1: {test_metrics['f1']:.4f}")
-        print(f"Risultati: {self.results_subdir}")
-        print("=" * 80)
+        print(f"Risultati: {self.results_subdir}\n")
 
-    def _convert_to_json_serializable(self, obj):
+    def _convert_to_json(self, obj):
         """Converte numpy arrays in liste per JSON"""
         if isinstance(obj, np.ndarray):
             return obj.tolist()
         elif isinstance(obj, dict):
-            return {k: self._convert_to_json_serializable(v) for k, v in obj.items()}
+            return {k: self._convert_to_json(v) for k, v in obj.items()}
         elif isinstance(obj, (list, tuple)):
-            return [self._convert_to_json_serializable(item) for item in obj]
+            return [self._convert_to_json(item) for item in obj]
         elif isinstance(obj, (np.integer, np.floating)):
             return float(obj)
         else:
             return obj
 
 
-def evaluate_model(model, config, test_loader, save_results=True, max_attention_samples=5):
+def evaluate_model(model, config, test_loader, save_results=True):
     """
     Funzione wrapper per testing da main.py
 
     Args:
         model: Modello addestrato
-        config: Configurazione
+        config: config.yaml
         test_loader: DataLoader test set
         save_results: Se True, salva tutti i file
-        max_attention_samples: Max clip per attention weights
 
     Returns:
         dict: Metriche test
